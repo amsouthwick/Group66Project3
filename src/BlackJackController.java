@@ -1,4 +1,10 @@
 package casinoApp;
+/**
+ * Blackjack betting to the game
+ *
+ * @author Glenn
+ * @version 2026.10.12
+ */
 
 /** Connects blackjack's betting and hit/stand prompts to the game. */
 class BlackjackController

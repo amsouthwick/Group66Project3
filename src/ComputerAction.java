@@ -1,3 +1,6 @@
+//LLM statement the chooseAction method was extremely difficult and I couldn't
+//Figure it out on my own. I used ChatGPT to assist me a lot.
+
 package casinoApp;
 import java.util.ArrayList;
 import java.util.List;

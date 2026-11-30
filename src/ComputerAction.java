@@ -4,7 +4,9 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Chooses a computer's move using only its own cards and public info
+ * Chooses a computer's move using only its own cards and public information.
+ * The betting frequencies below are assumptions, not measured player habits.
+ * This class recommends a move; GameHandler applies it and enforces the rules.
  */
 public class ComputerAction
 {
@@ -12,6 +14,8 @@ public class ComputerAction
     private static double VALUE_BET_RATE = 0.75;
     private static double DRAW_BET_RATE = 0.30;
     private static double WEAK_BET_RATE = 0.08;
+    private static final double FULL_BET_STACK_FRACTION = 0.25;
+    private static final double MAX_SPECULATIVE_LOSS_FRACTION = 0.25;
 
     private final Random random;
     private final HandEvaluator evaluator;
@@ -24,6 +28,7 @@ public class ComputerAction
     private boolean bluffing;
     private double equity;
     private double potOdds;
+    private double openingBetPressure;
     private double expectedCallProfit;
     private double blockerScore;
     private double[] bluffChances;
@@ -35,7 +40,7 @@ public class ComputerAction
     }
 
     /**
-     * Allows repeatable decisions in tests, using new Random(seed)
+     * Allows repeatable decisions in tests, using new Random(seed).
      * @param random the source of random numbers
      */
     public ComputerAction(Random random)
@@ -48,7 +53,18 @@ public class ComputerAction
         evaluator = new HandEvaluator();
     }
 
-  
+    /**
+     * Chooses a move when all opponents have already matched the bet.
+     * GameHandler uses the overload below to describe opponents yet to call.
+     * @param computer the acting bot only, never another player's cards
+     * @param communityCards the visible board
+     * @param availablePot existing pot chips this bot can contest if it calls
+     * @param amountToCall full amount owed, before limiting it to the stack
+     * @param opponentAggression bets/raises this round for each live opponent
+     * @param everyoneCanFold false if any opponent is already all-in
+     * @param legalActions action names supplied by GameHandler
+     * @return check, call, bet, raise, or fold
+     */
     public String chooseAction(Player computer, List<Card> communityCards,
         int availablePot, int amountToCall, int[] opponentAggression,
         boolean everyoneCanFold, List<String> legalActions)
@@ -63,7 +79,20 @@ public class ComputerAction
             everyoneCanFold, legalActions);
     }
 
-  
+    /**
+     * Analyzes a turn, allowing unpaid opponents to call or fold.
+     * All opponent arrays use the same table order, excluding this computer.
+     * @param computer the acting computer only
+     * @param communityCards visible board cards
+     * @param availablePot existing chips this computer can contest after calling
+     * @param amountToCall full amount this computer owes
+     * @param opponentAggression each opponent's bets/raises this round
+     * @param opponentCallCosts chips each opponent still owes, capped at its stack
+     * @param opponentPotAdds how much of each possible call this bot can contest
+     * @param everyoneCanFold whether all remaining opponents still have chips
+     * @param legalActions legal moves from GameHandler
+     * @return check, call, bet, raise, or fold
+     */
     public String chooseAction(Player computer, List<Card> communityCards,
         int availablePot, int amountToCall, int[] opponentAggression,
         int[] opponentCallCosts, int[] opponentPotAdds,
@@ -83,6 +112,7 @@ public class ComputerAction
         {
             throw new IllegalArgumentException("Invalid computer turn.");
         }
+        long betsThisRound = 0;
         for (int i = 0; i < opponentAggression.length; i++)
         {
             if (opponentAggression[i] < 0 || opponentCallCosts[i] < 0
@@ -91,6 +121,7 @@ public class ComputerAction
             {
                 throw new IllegalArgumentException("Invalid opponent information.");
             }
+            betsThisRound += opponentAggression[i];
         }
         hand = computer.getCards();
         board = new ArrayList<Card>(communityCards);
@@ -102,10 +133,21 @@ public class ComputerAction
         }
         betAmount = 0;
         bluffing = false;
-        analyzeNutsAndBlockers();
-        drawOuts = countDrawOuts();
         int chips = computer.getChips();
         int callCost = Math.min(chips, amountToCall);
+        openingBetPressure = 1.0;
+        if (betsThisRound == 1 && callCost > 0
+            && (opponentAggression.length > 1 || everyoneCanFold))
+        {
+            // With no blinds, a one-chip opening bet can be the whole pot.
+            // Judge its size against our stack when little money is in play.
+            double fullBet = Math.max(chips * FULL_BET_STACK_FRACTION,
+                availablePot - callCost);
+            fullBet = Math.min(fullBet, chips);
+            openingBetPressure = Math.min(1.0, callCost / fullBet);
+        }
+        analyzeNutsAndBlockers();
+        drawOuts = countDrawOuts();
         estimateEquity(opponentAggression, opponentCallCosts, opponentPotAdds,
             availablePot, callCost);
         potOdds = 0.0;
@@ -123,6 +165,7 @@ public class ComputerAction
 
         if (legalActions.contains("bet") || legalActions.contains("raise"))
         {
+            // The same sizing is used for value bets and bluffs.
             double extra = (availablePot + (double)callCost)
                 * (0.50 + random.nextDouble() * 0.25);
             extra = Math.max(extra, Math.max(1, chips / 20));
@@ -136,7 +179,7 @@ public class ComputerAction
                     || (drawOuts > 0 && board.size() < 5)))
             {
                 bluff = shouldBluff(availablePot, amount, amountToCall,
-                    opponentAggression);
+                    betsThisRound, opponents);
             }
             if (valueBet || bluff)
             {
@@ -154,24 +197,35 @@ public class ComputerAction
         {
             return "check";
         }
-        // A pending caller affects both our opponents and the pot we can win.
-        // Comparing multiway equity to the current pot alone is too pessimistic.
-        if (legalActions.contains("call") && expectedCallProfit >= -0.000000001)
+        if (legalActions.contains("call") && shouldCall(callCost, everyoneCanFold))
         {
             return "call";
         }
         return "fold";
     }
 
-    private boolean shouldBluff(int pot, int amount, int toCall,
-        int[] aggression)
+    private boolean shouldCall(int callCost, boolean everyoneCanFold)
     {
-        int pressure = 0;
-        for (int count : aggression)
+        if (expectedCallProfit >= -0.000000001)
         {
-            pressure += count;
+            return true;
         }
-        if (pressure >= 2)
+        if (board.size() == 5 || !everyoneCanFold || openingBetPressure >= 1.0
+            || handType(hand) == 0)
+        {
+            return false;
+        }
+        // A playable hand can win more chips on a later street. Allow a
+        // limited shortfall on this call, shrinking it as the bet gets larger.
+        double allowance = MAX_SPECULATIVE_LOSS_FRACTION * callCost
+            * (1.0 - openingBetPressure);
+        return -expectedCallProfit <= allowance;
+    }
+
+    private boolean shouldBluff(int pot, int amount, int toCall,
+        long betsThisRound, int opponents)
+    {
+        if (betsThisRound >= 2)
         {
             return false; // Keep beginner bots from repeatedly bluff-raising.
         }
@@ -185,13 +239,13 @@ public class ComputerAction
         {
             chance *= 0.5;
         }
-        chance /= aggression.length;
+        chance /= opponents;
 
         // A rough fold estimate, not a known fact about the opponents.
         double oneFold = Math.max(0.10,
-            Math.min(0.65, 0.40 + blockerScore * 0.60 - pressure * 0.10));
+            Math.min(0.65, 0.40 + blockerScore * 0.60 - betsThisRound * 0.10));
         double allFold = 1.0;
-        for (int i = 0; i < aggression.length; i++)
+        for (int i = 0; i < opponents; i++)
         {
             allFold *= oneFold;
         }
@@ -207,16 +261,12 @@ public class ComputerAction
     private ArrayList<Card> makeDeck(boolean includeOwnCards)
     {
         ArrayList<Card> cards = new ArrayList<Card>();
-        for (Card.Suit suit : Card.Suit.values())
+        for (Card card : Deck.standardCards())
         {
-            for (int rank = 2; rank <= 14; rank++)
+            if (!containsCard(board, card)
+                && (includeOwnCards || !containsCard(hand, card)))
             {
-                Card card = new Card(suit, rank);
-                if (!containsCard(board, card)
-                    && (includeOwnCards || !containsCard(hand, card)))
-                {
-                    cards.add(card);
-                }
+                cards.add(card);
             }
         }
         return cards;
@@ -564,15 +614,18 @@ public class ComputerAction
 
     private double bettingRate(int type)
     {
+        double rate = WEAK_BET_RATE;
         if (type == 2)
         {
-            return VALUE_BET_RATE;
+            rate = VALUE_BET_RATE;
         }
-        if (type == 1)
+        else if (type == 1)
         {
-            return DRAW_BET_RATE;
+            rate = DRAW_BET_RATE;
         }
-        return WEAK_BET_RATE;
+        // A small first bet is plausible with almost any hand. Large bets and
+        // repeated aggression retain the stronger weighting for value hands.
+        return VALUE_BET_RATE + openingBetPressure * (rate - VALUE_BET_RATE);
     }
 
     private int boardScore(List<Card> fiveCards)
@@ -603,7 +656,7 @@ public class ComputerAction
         return potOdds;
     }
 
-    /** @return estimated net chips from calling, including possible callers */
+    /** @return estimated net chips from this pot and pending calls on this street */
     public double getExpectedCallProfit()
     {
         return expectedCallProfit;

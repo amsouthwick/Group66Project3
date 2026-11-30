@@ -1,7 +1,6 @@
 package casinoApp;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -12,11 +11,12 @@ public class GameHandler
 {
     private final ArrayList<Player> players;
     private final LinkedQueue<Player> turnQueue;
-    private final LinkedQueue<Card> deckQueue;
+    private Deck deck;
     private final ArrayList<Card> communityCards;
     private final HandEvaluator evaluator;
     private final ComputerAction computerAction;
     private final int startingChips;
+    private final CasinoAccount casinoAccount;
 
     private final int[] roundBets;
     private final int[] handBets;
@@ -36,6 +36,12 @@ public class GameHandler
      * @param startingChips positive number of chips per player
      */
     public GameHandler(List<String> names, int startingChips)
+    {
+        this(names, startingChips, null);
+    }
+
+    /** Seats an existing casino account first. Other seats buy in for startingChips. */
+    GameHandler(List<String> names, int startingChips, CasinoAccount human)
     {
         if (names == null || names.size() < 2 || names.size() > 8
             || startingChips <= 0)
@@ -64,12 +70,21 @@ public class GameHandler
             {
                 type = Player.PlayerType.HUMAN;
             }
-            players.add(new Player(name.trim(), type));
+            CasinoAccount account = human;
+            if (i > 0 || account == null)
+            {
+                account = new CasinoAccount(name, startingChips);
+            }
+            else if (!account.getName().equals(name.trim()))
+            {
+                throw new IllegalArgumentException("The first seat belongs to the account holder.");
+            }
+            players.add(new Player(account, type));
         }
 
         this.startingChips = startingChips;
+        casinoAccount = human;
         turnQueue = new LinkedQueue<Player>();
-        deckQueue = new LinkedQueue<Card>();
         communityCards = new ArrayList<Card>();
         evaluator = new HandEvaluator();
         computerAction = new ComputerAction();
@@ -89,24 +104,7 @@ public class GameHandler
                 "Finish the current hand and make sure two players have chips.");
         }
 
-        ArrayList<Card> cards = new ArrayList<Card>();
-        for (Card.Suit suit : Card.Suit.values())
-        {
-            for (int rank = 2; rank <= 14; rank++)
-            {
-                cards.add(new Card(suit, rank));
-            }
-        }
-        Collections.shuffle(cards);
-        while (!deckQueue.isEmpty())
-        {
-            deckQueue.dequeue();
-        }
-        for (Card card : cards)
-        {
-            deckQueue.enqueue(card);
-        }
-
+        deck = new Deck();
         communityCards.clear();
         pot = 0;
         humanStartingChips = players.get(0).getChips();
@@ -123,7 +121,7 @@ public class GameHandler
             {
                 if (!player.isFolded())
                 {
-                    player.addCard(deckQueue.dequeue());
+                    player.addCard(deck.deal());
                 }
             }
         }
@@ -160,7 +158,7 @@ public class GameHandler
         }
         for (int i = 0; i < count; i++)
         {
-            communityCards.add(deckQueue.dequeue());
+            communityCards.add(deck.deal());
         }
         round++;
         startBettingRound();
@@ -505,20 +503,23 @@ public class GameHandler
 
     public void resetSession()
     {
+        if (casinoAccount != null && handInProgress)
+        {
+            throw new IllegalStateException("Settle the current pot before leaving the table.");
+        }
         resetState();
     }
 
     private void resetState()
     {
         clearTurnQueue();
-        while (!deckQueue.isEmpty())
-        {
-            deckQueue.dequeue();
-        }
         for (int i = 0; i < players.size(); i++)
         {
             Player player = players.get(i);
-            player.setChips(startingChips);
+            if (i > 0 || casinoAccount == null)
+            {
+                player.setChips(startingChips);
+            }
             player.clearHand();
             player.setFolded(false);
             roundBets[i] = 0;
@@ -531,7 +532,7 @@ public class GameHandler
         pot = 0;
         currentBetToMatch = 0;
         turnsRemaining = 0;
-        humanStartingChips = startingChips;
+        humanStartingChips = players.get(0).getChips();
         round = -1;
         handInProgress = false;
     }

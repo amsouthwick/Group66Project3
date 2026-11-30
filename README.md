@@ -46,6 +46,15 @@
 | `PlayerAction.java` | Glenn | Implemented per-turn legal action rules (`check`, `bet`, `raise`, `fold`) and state validation. |
 | `PlayerActionTest.java` | Glenn | Wrote JUnit tests covering legal first-to-act vs. facing-bet moves and illegal action exceptions. |
 | `PokerApp.java` | Glenn | Implemented console View rendering `GameSnapshot` state, prompts, and error messages without model coupling. |
+| `CardBlackJack.java` | Glenn | Implemented immutable card representation with suit, rank (2-10) including aces(11 or 1) and face cards, and rank comparison logic. |
+| `DealerBlackJack.java` | Glenn | Implemented dealer decision-making logic. |
+| `DeckBlackJack.java` | Glenn | Uses CardBlackJack.java to create card objects to then be put into a deck|
+| `GameBlackJack.java` | Glenn | Implemented core game mechanics and such as betting, hitting, or standing in a typical game of blackjack|
+| `HandBlackJack.java` | Glenn | Evaluates hand of player if its over 21 or a bust and clears hands|
+| `LinkedQueueBlackJack.java` | Glenn | Implemented custom generic singly linked queue (`enqueue`, `dequeue`, `peek`, `isEmpty`) for deck and turn order. |
+| `MainBlackJack.java` | Glenn | Implements player's name and how many chips the play has|
+| `PlayerBlackJack.java` | Glenn | Implemented player state management (chips, current bet, hand list, folded status. |
+
 
 ---
 

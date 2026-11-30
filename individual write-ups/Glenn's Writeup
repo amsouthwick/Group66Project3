@@ -1,0 +1,18 @@
+#What changed from the spec, and why?
+#Something from spec that changed was definately the games we were gonna pick after we implemented poker.
+Initially, some of the contenders were roulet, gold fish, and kings. However, we thought it was best and easier to 
+implement blackjack. Additionally, we also implmeneted a system where the player is asked if they want to play blackjack
+or poker. Orginially both were different in folders but we knew that it would be more cohesive if we implemented a display to
+chose which game the player wanted to play.
+
+
+#What does “separation of concerns” mean to you after this project?
+#Seperation of concerns inititally meant to me that I had to do more work to acheieve the same results if I were to do less. 
+This was very apparent during week 10, I had six tests throughout that week. As such, I thought it was going to be very difficult
+and stressful for me to balance all the tests and managing the project. However, I now view seperation of concerns differently.
+If anything, it's less stressful because realisitcally you only have to focus on one concern at a time rather than the entire
+thing.
+
+#Where MVC helped and where it got in the way. 
+# The MVC helped when it came to creating the main and testing classes for both Linkedqueues and the GameSnapShot classes
+with having to wait for the PokerController or PokerApp classes. Testing was also made incredibly more easier. 

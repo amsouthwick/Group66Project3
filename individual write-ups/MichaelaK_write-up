@@ -1,0 +1,9 @@
+what changed from your spec and why: 
+We added a way for the user to choose what game they wanted to play because before blackjack and poker were in separate packages so you would run them individually. By adding a way to choose what game you wanted to play we could combine some classes, for example the card class so we would not have duplicates.
+
+what “separation of concerns” means to you now versus Week 10: 
+During week 10 separation of concerns sounded like it was going to make writing code more difficult because you had to keep track of what each class needed instead of giving it access to everything. Now I understand that even if it makes it slightly more difficult to write it helps in the long run because you don't have unnecessary information floating around. It also helps readability.
+
+where MVC helped and where it got in the way:
+It helped by helping us classify what each part did. We were able to test specific things each class did. It made testing more effective because we could see exactly where something when wrong if we called methods from other classes. It got in the way because it took us longer to write the code but in the long run it was worth it. 
+

@@ -5,7 +5,10 @@ import java.util.Locale;
 import java.util.Scanner;
 
 /**
- * The casino's console menu and table displays.
+ * Runs the blackjack game and the poker game
+ *
+ * @author Will Burnham
+ * @version 2026.11.25
  */
 public class CasinoApp
 {

@@ -4,9 +4,10 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Chooses a computer's move using only its own cards and public information.
- * The betting frequencies below are assumptions, not measured player habits.
- * This class recommends a move; GameHandler applies it and enforces the rules.
+ * Chooses a computers moves based only on its cards and public info
+ *
+ * @author Will Burnham
+ * @version 2026.11.25
  */
 public class ComputerAction
 {

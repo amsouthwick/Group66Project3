@@ -3,9 +3,12 @@ package casinoApp;
 import java.util.List;
 import java.util.Scanner;
 
-/** Reads from the same console for the lobby and both games. 
- * 
- **/
+/**
+ * Helper class for CasinoApp
+ *
+ * @author Will Burnham
+ * @version 2026.11.25
+ */
 class CasinoInput
 {
     private final Scanner scanner;

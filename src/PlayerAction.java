@@ -1,3 +1,4 @@
+package casinoApp;
 /**
  * Represents the available actions a player can take during their turn.
  * Enforces the rules for betting, checking, raising, and folding based on game state.
@@ -36,12 +37,12 @@ public class PlayerAction {
     }
 
     /**
-     * Places an opening bet.
+     * Places an opening bet
      *
      * @param amount the amount to bet
      * @return the amount of chips committed
      * @throws IllegalStateException if not the first to act
-     * @throws IllegalArgumentException if amount is not positive or over the player's chips
+     * @throws IllegalArgumentException if 
      */
     public int bet(int amount) {
         if (!isFirst) {
@@ -54,11 +55,11 @@ public class PlayerAction {
     }
 
     /**
-     * Matches the bet and raises.
+     * Matches the bet and raises
      * @param amount the total amount of chips committed for this action
      * @return the chips committed
      * @throws IllegalStateException if there is no bet to raise
-     * @throws IllegalArgumentException if the amount does not exceed the bet to match or is over chips
+     * @throws IllegalArgumentException 
      */
     public int raise(int amount) {
         if (betToMatch <= 0) {

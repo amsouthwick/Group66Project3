@@ -1,24 +1,25 @@
+package casinoApp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Scanner;
 
 /**
- * Runs the console game, reads input, and connects GameHandler to PokerApp.
+ * Runs the console game, reads input, and connects GameHandler to the casino view.
  * Checks input formatting; the model still enforces all game rules.
  */
 public class PokerController
 {
     private GameHandler handler;
-    private final PokerApp view;
-    private final Scanner scanner;
+    private final CasinoApp view;
+    private final CasinoInput input;
     private boolean quitRequested;
 
     /**
      * Creates a controller that will ask for names and player count at startup
      * @param view the console view
      */
-    public PokerController(PokerApp view)
+    public PokerController(CasinoApp view)
     {
         this(view, new Scanner(System.in));
     }
@@ -28,15 +29,15 @@ public class PokerController
      * @param view the console view
      * @param scanner the input source (the controller does not close it)
      */
-    public PokerController(PokerApp view, Scanner scanner)
+    public PokerController(CasinoApp view, Scanner scanner)
     {
-        if (view == null || scanner == null)
-        {
-            throw new IllegalArgumentException("View and scanner cannot be null.");
-        }
+        this(new CasinoInput(view, scanner), view);
+    }
+
+    PokerController(CasinoInput input, CasinoApp view)
+    {
         this.view = view;
-        this.scanner = scanner;
-        quitRequested = false;
+        this.input = input;
     }
 
     /**
@@ -44,7 +45,7 @@ public class PokerController
      * @param handler the game model
      * @param view the console view
      */
-    public PokerController(GameHandler handler, PokerApp view)
+    public PokerController(GameHandler handler, CasinoApp view)
     {
         this(handler, view, new Scanner(System.in));
     }
@@ -55,7 +56,7 @@ public class PokerController
      * @param view the console view
      * @param scanner the input source
      */
-    public PokerController(GameHandler handler, PokerApp view, Scanner scanner)
+    public PokerController(GameHandler handler, CasinoApp view, Scanner scanner)
     {
         this(view, scanner);
         if (handler == null)
@@ -67,14 +68,19 @@ public class PokerController
 
     public void startGameLoop()
     {
+        startGameLoop(null);
+    }
+
+    /** Plays poker using the balance brought from the casino lobby. */
+    void startGameLoop(CasinoAccount account)
+    {
         view.showWelcome();
         if (handler == null)
         {
-            setUpGame();
+            setUpGame(account);
         }
         if (quitRequested)
         {
-            view.showMessage("Goodbye!");
             return;
         }
 
@@ -84,11 +90,10 @@ public class PokerController
             {
                 view.showMessage("This session cannot continue: you need chips"
                     + " and at least one opponent with chips.");
-                view.showSessionSummary(handler.getSnapshot());
-                if (!promptYesOrNo("Start a fresh session with restored chips? (y/n): "))
+                if (account != null
+                    || !input.askYesOrNo("Start a fresh session with restored chips? (y/n): "))
                 {
-                    view.showMessage("Goodbye!");
-                    return;
+                    break;
                 }
                 handler.resetSession();
                 view.showMessage("Chips and session results have been reset.");
@@ -106,40 +111,57 @@ public class PokerController
             }
         }
 
-        if (handler.isHandInProgress())
-        {
-            view.showMessage("The current hand was left unfinished. Its pot was"
-                + " not paid out, and no result was recorded for it.");
-        }
         view.showSessionSummary(handler.getSnapshot());
-        view.showMessage("Goodbye!");
     }
 
-    private void setUpGame()
+    private void setUpGame(CasinoAccount account)
     {
         int count = promptForPlayerCount();
         if (quitRequested)
         {
             return;
         }
-        String[] computerNames = {"ComputerA", "ComputerB", "ComputerC",
-            "ComputerD", "ComputerE", "ComputerF", "ComputerG"};
-        List<String> taken = new ArrayList<String>();
-        for (int i = 0; i < count - 1; i++)
+        List<String> computers = new ArrayList<String>();
+        for (char letter = 'A'; computers.size() < count - 1; letter++)
         {
-            taken.add(computerNames[i]);
+            String name = "Computer" + letter;
+            if (account == null || !name.equalsIgnoreCase(account.getName()))
+            {
+                computers.add(name);
+            }
         }
-        String humanName = promptForName(taken);
-        if (quitRequested)
+        String humanName;
+        if (account == null)
         {
-            return;
+            humanName = promptForName(computers);
+            if (quitRequested)
+            {
+                return;
+            }
+        }
+        else
+        {
+            humanName = account.getName();
         }
         List<String> names = new ArrayList<String>();
         names.add(humanName);
-        names.addAll(taken);
-        handler = new GameHandler(names, 1000);
-        view.showMessage("Everyone starts with 1000 chips. Your name is "
-            + humanName + ".");
+        names.addAll(computers);
+        int buyIn = CasinoAccount.STARTING_CHIPS;
+        if (account != null)
+        {
+            // Even if one player wins the entire table, the payout must fit an int.
+            int roomPerOpponent = (Integer.MAX_VALUE - account.getChips()) / computers.size();
+            buyIn = Math.min(buyIn, roomPerOpponent);
+            if (buyIn == 0)
+            {
+                view.showMessage("This table cannot seat every opponent within the whole-chip limit.");
+                quitRequested = true;
+                return;
+            }
+        }
+        handler = new GameHandler(names, buyIn, account);
+        view.showMessage(humanName + " takes a seat with "
+            + handler.getPlayers().get(0).getChips() + " chips.");
     }
 
     public void playHand()
@@ -156,13 +178,9 @@ public class PokerController
         view.showMessage("Starting a new hand.");
         view.render(handler.getSnapshot());
 
-        while (handler.isHandInProgress() && !quitRequested)
+        while (handler.isHandInProgress())
         {
             playBettingRound();
-            if (quitRequested)
-            {
-                return;
-            }
             GameSnapshot snapshot = handler.getSnapshot();
             int boardSize = snapshot.communityCards.size();
             if (handler.getPlayersStillInHand().size() == 1 || boardSize == 5)
@@ -197,7 +215,7 @@ public class PokerController
 
     private void playBettingRound()
     {
-        while (!handler.isBettingRoundOver() && !quitRequested)
+        while (!handler.isBettingRoundOver())
         {
             Player player = handler.getCurrentPlayer();
             if (player.isHuman())
@@ -207,12 +225,7 @@ public class PokerController
             else
             {
                 int previousChips = player.getChips();
-                String action = "call";
-                if (handler.getAmountToCall(player) == 0)
-                {
-                    action = "check";
-                }
-                handler.takeComputerTurn(player);
+                String action = handler.takeComputerTurn(player);
                 view.showAction(player.getName(), action,
                     previousChips - player.getChips());
             }
@@ -226,12 +239,8 @@ public class PokerController
     private void takeHumanTurn(Player player)
     {
         String action = promptForAction(player);
-        if (quitRequested)
-        {
-            return;
-        }
         int amount = 0;
-        if (action.equals("all-in"))
+        if ("all-in".equals(action))
         {
             // Translate the shortcut into an action already allowed by the model.
             List<String> legal = handler.getLegalActionsFor(player);
@@ -250,13 +259,15 @@ public class PokerController
                 action = "call";
             }
         }
-        else if (action.equals("bet") || action.equals("raise"))
+        else if ("bet".equals(action) || "raise".equals(action))
         {
             amount = promptForAmount(player);
         }
         if (quitRequested)
         {
-            return;
+            // Resolve the hand normally so committed chips stay in the pot.
+            action = "fold";
+            amount = 0;
         }
         try
         {
@@ -310,61 +321,17 @@ public class PokerController
         {
             throw new IllegalStateException("This player cannot bet or raise.");
         }
-        while (!quitRequested)
-        {
-            view.showPrompt("New chips to add (" + minimum + " to " + maximum
-                + ", or all-in; this is not your total bet): ");
-            String answer = readResponse();
-            if (answer == null)
-            {
-                return -1;
-            }
-            if (answer.equalsIgnoreCase("all-in") || answer.equalsIgnoreCase("allin"))
-            {
-                return maximum;
-            }
-            try
-            {
-                int amount = Integer.parseInt(answer);
-                if (amount >= minimum && amount <= maximum)
-                {
-                    return amount;
-                }
-            }
-            catch (NumberFormatException exception)
-            {
-                // The message below also handles text and numbers too large for int.
-            }
-            view.showError("Enter a whole number from " + minimum + " to " + maximum + ".");
-        }
-        return -1;
+        int amount = input.askNumber("New chips to add (" + minimum + " to " + maximum
+            + ", or all-in; this is not your total bet): ", minimum, maximum, true);
+        quitRequested = amount < 0;
+        return amount;
     }
 
     public int promptForPlayerCount()
     {
-        while (!quitRequested)
-        {
-            view.showPrompt("Total players, including you (2 to 8): ");
-            String answer = readResponse();
-            if (answer == null)
-            {
-                return -1;
-            }
-            try
-            {
-                int count = Integer.parseInt(answer);
-                if (count >= 2 && count <= 8)
-                {
-                    return count;
-                }
-            }
-            catch (NumberFormatException exception)
-            {
-                // Invalid text is handled by the message below.
-            }
-            view.showError("Enter a whole number from 2 to 8.");
-        }
-        return -1;
+        int count = input.askNumber("Total players, including you (2 to 8): ", 2, 8, false);
+        quitRequested = count < 0;
+        return count;
     }
 
     /**
@@ -374,77 +341,20 @@ public class PokerController
      */
     public String promptForName(List<String> taken)
     {
-        while (!quitRequested)
-        {
-            view.showPrompt("Your name (letters only): ");
-            String answer = readResponse();
-            if (answer == null)
-            {
-                return null;
-            }
-            boolean valid = !answer.isEmpty();
-            for (int i = 0; i < answer.length(); i++)
-            {
-                if (!Character.isLetter(answer.charAt(i)))
-                {
-                    valid = false;
-                }
-            }
-            for (String name : taken)
-            {
-                if (name.equalsIgnoreCase(answer))
-                {
-                    valid = false;
-                }
-            }
-            if (valid)
-            {
-                return answer;
-            }
-            view.showError("Use letters only and choose a name not already in use.");
-        }
-        return null;
+        String name = input.askName(taken);
+        quitRequested = name == null;
+        return name;
     }
 
     public boolean promptToContinue()
     {
-        return promptYesOrNo("Play another hand? (y/n): ");
-    }
-
-    private boolean promptYesOrNo(String prompt)
-    {
-        while (!quitRequested)
-        {
-            view.showPrompt(prompt);
-            String answer = readResponse();
-            if (answer == null || answer.equalsIgnoreCase("n")
-                || answer.equalsIgnoreCase("no"))
-            {
-                return false;
-            }
-            if (answer.equalsIgnoreCase("y") || answer.equalsIgnoreCase("yes"))
-            {
-                return true;
-            }
-            view.showError("Enter y or n.");
-        }
-        return false;
+        return input.askYesOrNo("Play another hand? (y/n): ");
     }
 
     private String readResponse()
     {
-        if (!scanner.hasNextLine())
-        {
-            quitRequested = true;
-            return null;
-        }
-        String answer = scanner.nextLine().trim();
-        if (answer.equalsIgnoreCase("quit") || answer.equalsIgnoreCase("q"))
-        {
-            quitRequested = true;
-            return null;
-        }
+        String answer = input.readLine();
+        quitRequested = answer == null;
         return answer;
     }
 }
-

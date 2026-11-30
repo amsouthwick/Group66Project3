@@ -1,183 +1,170 @@
-package BlackJack;
+package casinoApp;
 
-import java.util.Scanner;
-
-/**
- * Runs the blackjack game: betting, dealing, turns, and payouts.
- */
-public class Game
+/** Deals, plays, and pays out blackjack rounds for one casino account. */
+public class BlackjackGame
 {
-    private Deck deck;
-    private Player player;
-    private Dealer dealer;
-    private Scanner input;
-    /**
-     * Creates a new game.
-     *
-     * @param playerName the player's name
-     * @param startingChips the player's starting chips
-     */
-    public Game(String playerName, int startingChips) {
-        deck = new Deck();
-        player = new Player(playerName, startingChips);
-        dealer = new Dealer("Dealer", 0);
-        input = new Scanner(System.in);
+    public enum Result
+    {
+        PLAYER_BLACKJACK, DEALER_BLACKJACK, BOTH_BLACKJACK,
+        PLAYER_BUST, DEALER_BUST, WIN, LOSS, PUSH
     }
-    /**
-     * Plays rounds until the player runs out of chips or quits.
-     */
-    public void play() {
-        System.out.println("Welcome to Blackjack, " + player.getName() + "!");
-        boolean keepPlaying = true;
-        while (keepPlaying && player.getChips() > 0 ) {
-            playRound();
-            
-            if(player.getChips() > 0) {
-                System.out.print("\nPlay another round? (y/n): ");
-                String answer = input.nextLine().trim().toLowerCase();
-                keepPlaying = answer.equals("y");
-            }
+
+    // Leave enough cards for both hands before accepting the next bet.
+    private static final int MIN_CARDS_FOR_ROUND = 22;
+
+    private final Deck deck;
+    private final CasinoAccount account;
+    private final BlackjackHand hand = new BlackjackHand();
+    private final BlackjackDealer dealer = new BlackjackDealer();
+    private int bet;
+    private Result result;
+
+    public BlackjackGame(CasinoAccount account)
+    {
+        this(account, new Deck());
+    }
+
+    BlackjackGame(CasinoAccount account, Deck deck)
+    {
+        this.account = account;
+        this.deck = deck;
+    }
+
+    /** The stake and every possible payout must fit the casino's whole-chip balance. */
+    public int maximumBet()
+    {
+        int chips = account.getChips();
+        long room = Integer.MAX_VALUE - (long)chips;
+        return (int)Math.min(chips, (2 * room + 1) / 3);
+    }
+
+    public void startRound(int amount)
+    {
+        if (isRoundInProgress())
+        {
+            throw new IllegalStateException("Finish this round before betting again.");
         }
-        
-        if (player.getChips() <= 0) {
-            System.out.println("\nYou're out of chips. Game over!");
+        if (amount <= 0 || amount > maximumBet())
+        {
+            throw new IllegalArgumentException("Choose a bet from 1 to " + maximumBet() + ".");
         }
-        else {
-            System.out.println("\nThanks for playing! You leave with "
-                + player.getChips() + " chips.");
+        if (deck.remaining() < MIN_CARDS_FOR_ROUND)
+        {
+            deck.shuffle();
+        }
+        hand.clear();
+        dealer.getHand().clear();
+        result = null;
+        bet = amount;
+        account.setChips(account.getChips() - bet);
+        for (int i = 0; i < 2; i++)
+        {
+            hand.addCard(deck.deal());
+            dealer.getHand().addCard(deck.deal());
+        }
+
+        if (hand.isBlackjack() && dealer.getHand().isBlackjack())
+        {
+            settle(Result.BOTH_BLACKJACK);
+        }
+        else if (hand.isBlackjack())
+        {
+            settle(Result.PLAYER_BLACKJACK);
+        }
+        else if (dealer.getHand().isBlackjack())
+        {
+            settle(Result.DEALER_BLACKJACK);
         }
     }
-    /**
-     * Plays a single round from bet to payout.
-     */
-    public void playRound() {
-        player.resetHand();
-        dealer.resetHand();
-        
-        takeBets();
-        dealInitialCards();
-        
-        boolean playerBlackjack = player.getHand().Blackjack();
-        boolean dealerBlackjack = dealer.getHand().Blackjack();
-        
-        if (playerBlackjack || dealerBlackjack) {
-            showAllHands();
-            settleBlackJackWins(playerBlackjack, dealerBlackjack);
-            return;
+
+    public void hit()
+    {
+        requireOpenRound();
+        hand.addCard(deck.deal());
+        if (hand.isBust())
+        {
+            settle(Result.PLAYER_BUST);
         }
-        
-        playersTurn();
-        
-        if (player.getHand().Bust()) {
-            System.out.println("\n" + player.getHand());
-            System.out.println("You bust! You lose " + player.getBet() + " chips.");
-            player.lose();
-            return;
+        else if (hand.getTotal() == 21)
+        {
+            stand();
         }
-        System.out.println("\nDealer's turn...");
+    }
+
+    public void stand()
+    {
+        requireOpenRound();
         dealer.playTurn(deck);
-        showAllHands();
-        settleRound();
-    }
-    /**
-     * Asks the player for a valid bet.
-     */
-    private void takeBets() {
-        boolean validation = false;
-        while (!validation) {
-            System.out.println("\nChips: " + player.getChips());
-            System.out.print("Place your bet: ");
-            String text = input.nextLine().trim();
-            if (text.matches("\\d{1,9}")) {
-                int amount = Integer.parseInt(text);
-                validation = player.placeBet(amount);
-                if (!validation) {
-                    System.out.println("Bet must be between 1 and "
-                        + player.getChips() + ".");
-                }
-            }else {
-                System.out.println("Please enter a whole number.");
-            }
-        }  
-    }
-    /**
-     * Deals two cards to the player and two to the dealer.
-     */
-    private void dealInitialCards() {
-        player.recieveCard(deck.deals());
-        dealer.recieveCard(deck.deals());
-        player.recieveCard(deck.deals());
-        dealer.recieveCard(deck.deals());
-    }
-    /**
-     * Lets the player hit or stand until they can't act anymore.
-     */
-    private void playersTurn() {
-        while (player.actions()) {
-            System.out.println("\nDealer shows: " + dealer.getHand().getCard(0));
-            System.out.println(player);
-            System.out.print("Hit or stand? (h/s): ");
-            String choice = input.nextLine().trim().toLowerCase();
-            
-            if (choice.equals("h")) {
-                player.recieveCard(deck.deals());
-            } 
-            else if (choice.equals("s")) {
-                player.stand();
-            }
-            else {
-                System.out.println("Please type h or s");
-            }
-            
-            
-        }
-    }
-    /**
-     * Handles the case where someone has a natural blackjack.
-     */
-    private void settleBlackJackWins(boolean playerBlackjack, boolean dealerBlackjack) {
-        if (playerBlackjack && dealerBlackjack) {
-            System.out.println("Both have blackjack. Push!");
-            player.push();
-        }
-        else if (playerBlackjack) {
-            System.out.println("Blackjack! You win 3:2.");
-            player.blackJackWin();
-        }
-        else {
-            System.out.println("Dealer has blackjack. You lose.");
-            player.lose();
-        }
-    }
-    /**
-     * Compares totals after the dealer finishes and pays out.
-     */
-    private void settleRound() {
-        int playerTotal = player.getHand().getTotal();
+        int playerTotal = hand.getTotal();
         int dealerTotal = dealer.getHand().getTotal();
-        
-        if(dealer.getHand().Bust()) {
-            System.out.println("Dealer busts! You win!");
-            player.win();
+        if (dealer.getHand().isBust())
+        {
+            settle(Result.DEALER_BUST);
         }
-        else if (playerTotal > dealerTotal) {
-            System.out.println("You win!");
-            player.win();
+        else if (playerTotal > dealerTotal)
+        {
+            settle(Result.WIN);
         }
-        else if (playerTotal < dealerTotal) {
-            System.out.println("Dealer wins. You lose!");
-            player.lose();
+        else if (playerTotal < dealerTotal)
+        {
+            settle(Result.LOSS);
         }
-        else {
-            System.out.println("Push! Your bet is returned.");
-            player.push();
+        else
+        {
+            settle(Result.PUSH);
         }
     }
-    /**
-     * Prints both full hands.
-     */
-    private void showAllHands() {
-        System.out.println("\n" + player);
-        System.out.println(dealer);
+
+    private void requireOpenRound()
+    {
+        if (!isRoundInProgress())
+        {
+            throw new IllegalStateException("There is no open blackjack bet.");
+        }
+    }
+
+    private void settle(Result outcome)
+    {
+        // The stake was deducted at the deal. Credit it once for wins and pushes.
+        long payout = 0;
+        switch (outcome)
+        {
+            case PLAYER_BLACKJACK:
+                payout = bet + 3L * bet / 2;
+                break;
+            case WIN:
+            case DEALER_BUST:
+                payout = 2L * bet;
+                break;
+            case PUSH:
+            case BOTH_BLACKJACK:
+                payout = bet;
+                break;
+            default:
+                break;
+        }
+        account.setChips((int)(account.getChips() + payout));
+        bet = 0;
+        result = outcome;
+    }
+
+    public boolean isRoundInProgress()
+    {
+        return bet > 0;
+    }
+
+    public BlackjackHand getPlayerHand()
+    {
+        return hand;
+    }
+
+    public BlackjackHand getDealerHand()
+    {
+        return dealer.getHand();
+    }
+
+    public Result getResult()
+    {
+        return result;
     }
 }

@@ -1,45 +1,37 @@
+package casinoApp;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
- * An immutable, read-only summary of the current game state
- * that the Model passes to the View (PokerApp).
+ * Stores the information PokerApp needs to display the game.
+ * GameHandler fills in a new snapshot each time getSnapshot() is called.
+ * This class does not calculate anything or change the game.
  */
-public class GameSnapshot {
+public class GameSnapshot
+{
+    // Player info
+    public List<String> playerNames = new ArrayList<String>();
+    public List<Integer> chipCounts = new ArrayList<Integer>();
+    public List<Integer> roundBets = new ArrayList<Integer>();
+    public List<String> visibleHands = new ArrayList<String>();
+    public List<String> playerStatuses = new ArrayList<String>();
 
-    /** The names of the players currently at the table. */
-    public final List<String> playerNames;
+    // Community info
+    public List<Card> communityCards = new ArrayList<Card>();
+    public int pot;
+    public int currentBet;
+    public String roundName = "Ready";
+    public boolean handInProgress;
 
-    /** The chip counts corresponding to each player. */
-    public final List<Integer> chipCounts;
+    // Information about the next turn.
+    public String currentPlayerName = "";
+    public boolean humanTurn;
+    public int amountToCall;
+    public List<String> legalActions = new ArrayList<String>();
 
-    /** The community cards currently visible on the board. */
-    public final List<Card> communityCards;
-
-    /** The current total amount of chips in the pot. */
-    public final int pot;
-
-    /**
-     * Constructs a new snapshot of the game state.
-     * Extracts only the information the view needs to render.
-     *
-     * @param players a list of the current players in the game
-     * @param communityCards the list of community cards currently dealt
-     * @param pot the current size of pot
-     */
-    public GameSnapshot(List<Player> players, List<Card> communityCards, int pot) {
-        List<String> names = new ArrayList<>();
-        List<Integer> chips = new ArrayList<>();
-
-        for (Player p : players) {
-            names.add(p.getName());
-            chips.add(p.getChips());
-        }
-
-        this.playerNames = Collections.unmodifiableList(names);
-        this.chipCounts = Collections.unmodifiableList(chips);
-        this.communityCards = Collections.unmodifiableList(new ArrayList<>(communityCards));
-        this.pot = pot;
-    }
+    // Results from completed hands.
+    public int wins;
+    public int losses;
+    public int totalGain;
 }
+

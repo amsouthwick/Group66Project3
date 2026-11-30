@@ -1,5 +1,10 @@
 package casinoApp;
-
+/**
+ * Helper class for UI
+ *
+ * @author Will
+ * @version 2026.11.25
+ */
 public final class CasinoAccount
 {
     public static final int STARTING_CHIPS = 1000;

@@ -1,3 +1,4 @@
+package casinoApp;
 import java.util.NoSuchElementException;
 
 /**
